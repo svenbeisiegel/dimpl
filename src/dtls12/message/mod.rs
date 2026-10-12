@@ -70,6 +70,11 @@ impl Dtls12CipherSuite {
     pub const ECDHE_ECDSA_AES128_GCM_SHA256: Self = Self(0xC02B);
     /// ECDHE with ECDSA authentication, ChaCha20-Poly1305, SHA-256.
     pub const ECDHE_ECDSA_CHACHA20_POLY1305_SHA256: Self = Self(0xCCA9);
+    /// ECDHE with RSA authentication, AES-128-GCM, SHA-256.
+    ///
+    /// Client only: the server's RSA signature is verified, but this
+    /// implementation has no RSA private keys, so it never serves this suite.
+    pub const ECDHE_RSA_AES128_GCM_SHA256: Self = Self(0xC02F);
     /// PSK with AES-128-CCM-8 (8-byte tag), SHA-256.
     pub const PSK_AES128_CCM_8: Self = Self(0xC0A8);
     /// ECDHE with PSK authentication, ChaCha20-Poly1305, SHA-256 (RFC 5489, RFC 7905).
@@ -92,6 +97,7 @@ impl Dtls12CipherSuite {
             Self::ECDHE_ECDSA_AES256_GCM_SHA384
                 | Self::ECDHE_ECDSA_AES128_GCM_SHA256
                 | Self::ECDHE_ECDSA_CHACHA20_POLY1305_SHA256
+                | Self::ECDHE_RSA_AES128_GCM_SHA256
                 | Self::PSK_AES128_CCM_8
                 | Self::ECDHE_PSK_CHACHA20_POLY1305_SHA256
         )
@@ -110,6 +116,7 @@ impl Dtls12CipherSuite {
             Dtls12CipherSuite::ECDHE_ECDSA_AES256_GCM_SHA384
             | Dtls12CipherSuite::ECDHE_ECDSA_AES128_GCM_SHA256
             | Dtls12CipherSuite::ECDHE_ECDSA_CHACHA20_POLY1305_SHA256
+            | Dtls12CipherSuite::ECDHE_RSA_AES128_GCM_SHA256
             | Dtls12CipherSuite::PSK_AES128_CCM_8
             | Dtls12CipherSuite::ECDHE_PSK_CHACHA20_POLY1305_SHA256 => 12,
 
@@ -123,9 +130,8 @@ impl Dtls12CipherSuite {
             // All ECDHE ciphers
             Dtls12CipherSuite::ECDHE_ECDSA_AES256_GCM_SHA384
             | Dtls12CipherSuite::ECDHE_ECDSA_AES128_GCM_SHA256
-            | Dtls12CipherSuite::ECDHE_ECDSA_CHACHA20_POLY1305_SHA256 => {
-                KeyExchangeAlgorithm::EECDH
-            }
+            | Dtls12CipherSuite::ECDHE_ECDSA_CHACHA20_POLY1305_SHA256
+            | Dtls12CipherSuite::ECDHE_RSA_AES128_GCM_SHA256 => KeyExchangeAlgorithm::EECDH,
 
             Dtls12CipherSuite::PSK_AES128_CCM_8 => KeyExchangeAlgorithm::PSK,
 
@@ -144,6 +150,7 @@ impl Dtls12CipherSuite {
             Dtls12CipherSuite::ECDHE_ECDSA_AES256_GCM_SHA384
                 | Dtls12CipherSuite::ECDHE_ECDSA_AES128_GCM_SHA256
                 | Dtls12CipherSuite::ECDHE_ECDSA_CHACHA20_POLY1305_SHA256
+                | Dtls12CipherSuite::ECDHE_RSA_AES128_GCM_SHA256
                 | Dtls12CipherSuite::ECDHE_PSK_CHACHA20_POLY1305_SHA256
         )
     }
@@ -164,6 +171,7 @@ impl Dtls12CipherSuite {
             Dtls12CipherSuite::ECDHE_ECDSA_AES256_GCM_SHA384,
             Dtls12CipherSuite::ECDHE_ECDSA_AES128_GCM_SHA256,
             Dtls12CipherSuite::ECDHE_ECDSA_CHACHA20_POLY1305_SHA256,
+            Dtls12CipherSuite::ECDHE_RSA_AES128_GCM_SHA256,
             Dtls12CipherSuite::ECDHE_PSK_CHACHA20_POLY1305_SHA256,
             Dtls12CipherSuite::PSK_AES128_CCM_8,
         ]
@@ -197,6 +205,7 @@ impl Dtls12CipherSuite {
             Dtls12CipherSuite::ECDHE_ECDSA_AES256_GCM_SHA384 => HashAlgorithm::SHA384,
             Dtls12CipherSuite::ECDHE_ECDSA_AES128_GCM_SHA256
             | Dtls12CipherSuite::ECDHE_ECDSA_CHACHA20_POLY1305_SHA256
+            | Dtls12CipherSuite::ECDHE_RSA_AES128_GCM_SHA256
             | Dtls12CipherSuite::PSK_AES128_CCM_8
             | Dtls12CipherSuite::ECDHE_PSK_CHACHA20_POLY1305_SHA256 => HashAlgorithm::SHA256,
             _ => HashAlgorithm::UNKNOWN_DERIVED,
@@ -213,6 +222,7 @@ impl Dtls12CipherSuite {
             | Dtls12CipherSuite::ECDHE_ECDSA_CHACHA20_POLY1305_SHA256 => {
                 Some(SignatureAlgorithm::ECDSA)
             }
+            Dtls12CipherSuite::ECDHE_RSA_AES128_GCM_SHA256 => Some(SignatureAlgorithm::RSA),
             Dtls12CipherSuite::PSK_AES128_CCM_8
             | Dtls12CipherSuite::ECDHE_PSK_CHACHA20_POLY1305_SHA256 => None,
             _ => Some(SignatureAlgorithm::UNKNOWN_DERIVED),
@@ -241,6 +251,9 @@ impl fmt::Debug for Dtls12CipherSuite {
             }
             Dtls12CipherSuite::ECDHE_ECDSA_CHACHA20_POLY1305_SHA256 => {
                 f.write_str("ECDHE_ECDSA_CHACHA20_POLY1305_SHA256")
+            }
+            Dtls12CipherSuite::ECDHE_RSA_AES128_GCM_SHA256 => {
+                f.write_str("ECDHE_RSA_AES128_GCM_SHA256")
             }
             Dtls12CipherSuite::PSK_AES128_CCM_8 => f.write_str("PSK_AES128_CCM_8"),
             Dtls12CipherSuite::ECDHE_PSK_CHACHA20_POLY1305_SHA256 => {
@@ -377,10 +390,15 @@ impl SignatureAndHashAlgorithm {
     }
 
     /// Supported signature+hash combinations.
-    pub const fn supported() -> &'static [SignatureAndHashAlgorithm; 2] {
-        const SUPPORTED: &[SignatureAndHashAlgorithm; 2] = &[
+    ///
+    /// RSA (PKCS#1 v1.5) is only verified, for a server's ServerKeyExchange;
+    /// we never sign with RSA, and accept only ECDSA client certificates.
+    pub const fn supported() -> &'static [SignatureAndHashAlgorithm; 4] {
+        const SUPPORTED: &[SignatureAndHashAlgorithm; 4] = &[
             SignatureAndHashAlgorithm::new(HashAlgorithm::SHA256, SignatureAlgorithm::ECDSA),
             SignatureAndHashAlgorithm::new(HashAlgorithm::SHA384, SignatureAlgorithm::ECDSA),
+            SignatureAndHashAlgorithm::new(HashAlgorithm::SHA256, SignatureAlgorithm::RSA),
+            SignatureAndHashAlgorithm::new(HashAlgorithm::SHA384, SignatureAlgorithm::RSA),
         ];
 
         SUPPORTED
@@ -397,13 +415,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rsa_signature_algorithms_are_recognized_but_not_supported() {
-        let rsa_sha256 =
-            SignatureAndHashAlgorithm::new(HashAlgorithm::SHA256, SignatureAlgorithm::RSA);
+    fn rsa_signature_algorithms_are_supported_after_ecdsa() {
+        let wire: Vec<u16> = SignatureAndHashAlgorithm::supported()
+            .iter()
+            .map(|a| a.as_u16())
+            .collect();
+        assert_eq!(wire, [0x0403, 0x0503, 0x0401, 0x0501]);
+    }
 
-        assert!(SignatureAndHashAlgorithm::all().contains(&rsa_sha256));
-        assert!(!rsa_sha256.is_supported());
-        assert_eq!(SignatureAndHashAlgorithm::supported().len(), 2);
+    #[test]
+    fn ecdhe_rsa_suite_is_offered_after_ecdsa_suites() {
+        let rsa = Dtls12CipherSuite::ECDHE_RSA_AES128_GCM_SHA256;
+        assert_eq!(rsa.as_u16(), 0xC02F);
+        assert!(!rsa.is_unknown());
+        assert_eq!(rsa.signature_algorithm(), Some(SignatureAlgorithm::RSA));
+        assert_eq!(rsa.hash_algorithm(), HashAlgorithm::SHA256);
+        assert_eq!(rsa.as_key_exchange_algorithm(), KeyExchangeAlgorithm::EECDH);
+        assert_eq!(format!("{:?}", rsa), "ECDHE_RSA_AES128_GCM_SHA256");
+        let wire: Vec<u16> = Dtls12CipherSuite::all()
+            .iter()
+            .map(|s| s.as_u16())
+            .collect();
+        assert_eq!(wire, [0xC02C, 0xC02B, 0xCCA9, 0xC02F, 0xCCAC, 0xC0A8]);
     }
 
     #[test]

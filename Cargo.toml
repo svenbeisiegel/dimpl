@@ -24,7 +24,7 @@ rust-crypto = [
             "dep:aes-gcm", "dep:chacha20poly1305", "dep:chacha20", "dep:p256",
             "dep:p384", "dep:x25519-dalek", "dep:sha2", "dep:hmac", "dep:hkdf",
             "dep:ecdsa", "dep:ml-kem",
-            "dep:ccm", "dep:aes",
+            "dep:ccm", "dep:aes", "dep:rsa",
             "_crypto-common"
 ]
 
@@ -70,6 +70,10 @@ ccm = { version = "0.6", default-features = false, optional = true }
 aes = { version = "0.9", optional = true }
 x25519-dalek = { version = "3", optional = true, features = ["getrandom", "static_secrets"] }
 ml-kem = { version = "0.3.4", optional = true, features = ["getrandom", "zeroize"] }
+# RSA PKCS#1 v1.5 verification of a DTLS 1.2 server's ServerKeyExchange.
+# Public-key operations only: RUSTSEC-2023-0071 (Marvin) concerns private-key
+# decryption and signing, which dimpl never does with RSA.
+rsa = { version = "0.10.0", default-features = false, features = ["std", "encoding", "pkcs1v15"], optional = true }
 
 # certificate generation
 rcgen = { version = "0.14.7", default-features = false, optional = true }
