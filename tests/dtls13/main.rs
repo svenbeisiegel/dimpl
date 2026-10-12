@@ -12,6 +12,9 @@ mod handshake;
 mod key_update;
 mod reorder;
 mod retransmit;
+#[cfg(feature = "rcgen")]
+#[path = "../common/mod.rs"]
+mod shared;
 
 #[cfg(not(windows))]
 mod wolfssl;
