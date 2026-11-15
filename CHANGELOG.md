@@ -1,5 +1,7 @@
 # Unreleased
 
+  * Configure SRTP profiles with server preference order for DTLS 1.2/1.3 (breaking) #215
+
 # 0.9.0
 
   * Update yanked crypto-bigint and remove unused cargo-deny licenses #206

@@ -13,3 +13,6 @@ mod reorder;
 mod retransmit;
 mod rsa_client;
 mod rsa_server;
+#[cfg(feature = "rcgen")]
+#[path = "../common/mod.rs"]
+mod shared;

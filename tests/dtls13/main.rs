@@ -4,6 +4,9 @@ mod wolfssl_helper;
 
 mod ack;
 mod common;
+#[cfg(feature = "rcgen")]
+#[path = "../common/mod.rs"]
+mod shared;
 mod conformance;
 mod data;
 mod edge;
@@ -12,9 +15,6 @@ mod handshake;
 mod key_update;
 mod reorder;
 mod retransmit;
-#[cfg(feature = "rcgen")]
-#[path = "../common/mod.rs"]
-mod shared;
 
 #[cfg(not(windows))]
 mod wolfssl;
