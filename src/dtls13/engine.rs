@@ -2275,11 +2275,14 @@ impl Engine {
         hash_alg: HashAlgorithm,
         sig_alg: crate::types::SignatureAlgorithm,
     ) -> Result<(), Error> {
-        self.config
-            .crypto_provider()
-            .signature_verification
-            .verify_signature(cert_der, data, signature, hash_alg, sig_alg)
-            .map_err(Error::CryptoError)
+        let verifier = self.config.crypto_provider().signature_verification;
+        // RFC 8446 section 4.2.3: RSA signs with RSASSA-PSS only in 1.3.
+        if sig_alg == crate::types::SignatureAlgorithm::RSA {
+            verifier.verify_rsa_pss_signature(cert_der, data, signature, hash_alg)
+        } else {
+            verifier.verify_signature(cert_der, data, signature, hash_alg, sig_alg)
+        }
+        .map_err(Error::CryptoError)
     }
 
     // =========================================================================

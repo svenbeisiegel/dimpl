@@ -324,6 +324,24 @@ pub trait SignatureVerifier: CryptoSafe {
         hash_alg: HashAlgorithm,
         sig_alg: SignatureAlgorithm,
     ) -> Result<(), CryptoError>;
+
+    /// Verify an RSASSA-PSS signature (`rsa_pss_rsae_*`: a certificate with a
+    /// `rsaEncryption` key, a salt as long as the hash).
+    ///
+    /// Separate from [`verify_signature`](Self::verify_signature), where
+    /// [`SignatureAlgorithm::RSA`] means PKCS#1 v1.5, so the two paddings are
+    /// never confused. The default refuses, for providers without RSA-PSS.
+    fn verify_rsa_pss_signature(
+        &self,
+        _cert_der: &[u8],
+        _data: &[u8],
+        _signature: &[u8],
+        _hash_alg: HashAlgorithm,
+    ) -> Result<(), CryptoError> {
+        Err(CryptoError::UnsupportedSignatureAlgorithm(
+            SignatureAlgorithm::RSA,
+        ))
+    }
 }
 
 /// Allow-list of supported (signature, hash, curve) combinations for
@@ -390,7 +408,7 @@ pub const RSA_MIN_VERIFY_BITS: usize = 1024;
 /// Largest RSA modulus accepted for DTLS 1.2 signature verification, in bits.
 pub const RSA_MAX_VERIFY_BITS: usize = 4096;
 
-/// Check that an RSA (PKCS#1 v1.5) verification uses a supported hash and
+/// Check that an RSA (PKCS#1 v1.5 or PSS) verification uses a supported hash and
 /// key size.
 ///
 ///  Signature | Hash              | Modulus

@@ -31,6 +31,7 @@ use crate::dtls12::message::{DigitallySigned, Dtls12CipherSuite};
 use crate::dtls12::message::{ExtensionType, KeyExchangeAlgorithm, MessageType, ProtocolVersion};
 use crate::dtls12::message::{NamedGroup, Random, SessionId, SignatureAndHashAlgorithm};
 use crate::timer::HandshakeTimers;
+use crate::types::{HashAlgorithm, SignatureAlgorithm, SignatureScheme};
 use crate::{Config, DtlsCertificate, Error, InternalError, KeyingMaterial, Output};
 
 /// DTLS client
@@ -54,6 +55,9 @@ pub struct Client {
 
     /// Original auto-sense offer, retained for cookie retries.
     hybrid: Option<Box<HybridClientHello>>,
+
+    /// Whether our ClientHello offered RSA-PSS (only the combined one does).
+    offered_rsa_pss: bool,
 
     /// Storage for extension data
     extension_data: Buf,
@@ -110,6 +114,7 @@ impl Client {
             session_id: None,
             cookie: None,
             hybrid: None,
+            offered_rsa_pss: false,
             extension_data,
             negotiated_srtp_profile: None,
             server_random: None,
@@ -170,6 +175,7 @@ impl Client {
             session_id: None,
             cookie: None,
             hybrid: Some(Box::new(hybrid)),
+            offered_rsa_pss: true,
             extension_data,
             negotiated_srtp_profile: None,
             server_random: None,
@@ -720,8 +726,17 @@ impl State {
             crate::InvalidStateError::NoCipherSuiteSelected,
         ))?;
 
+        // The combined ClientHello also offers RSA-PSS, for DTLS 1.3. A 1.2
+        // server may pick it as well (RFC 8446 section 4.2.3).
+        let pss_hash = if client.offered_rsa_pss {
+            rsa_pss_hash(signature_algorithm)
+        } else {
+            None
+        };
+
         // Ensure the server's (hash, signature) pair was offered by the client
-        let offered = SignatureAndHashAlgorithm::supported().contains(&signature_algorithm);
+        let offered = pss_hash.is_some()
+            || SignatureAndHashAlgorithm::supported().contains(&signature_algorithm);
         if !offered {
             return Err(Error::CryptoError(
                 crate::CryptoError::SignatureAlgorithmNotOfferedByClient,
@@ -730,13 +745,17 @@ impl State {
         }
 
         // Ensure the signature algorithm is compatible with the cipher suite
+        let actual_sig = match pss_hash {
+            Some(_) => SignatureAlgorithm::RSA,
+            None => signature_algorithm.signature,
+        };
         if let Some(expected_sig) = cipher_suite.signature_algorithm()
-            && signature_algorithm.signature != expected_sig
+            && actual_sig != expected_sig
         {
             return Err(
                 Error::CryptoError(crate::CryptoError::SignatureAlgorithmMismatch {
                     expected: expected_sig,
-                    actual: signature_algorithm.signature,
+                    actual: actual_sig,
                 })
                 .into(),
             );
@@ -751,11 +770,14 @@ impl State {
             signature_range: 0..signature_bytes.len(),
         };
 
-        client
-            .engine
-            .crypto_context_mut()
-            .verify_signature(&signed_data, &temp_signed, signature_bytes, cert_der)
-            .map_err(Error::CryptoError)?;
+        let crypto = client.engine.crypto_context();
+        match pss_hash {
+            Some(hash) => {
+                crypto.verify_rsa_pss_signature(&signed_data, signature_bytes, hash, cert_der)
+            }
+            None => crypto.verify_signature(&signed_data, &temp_signed, signature_bytes, cert_der),
+        }
+        .map_err(Error::CryptoError)?;
 
         trace!(
             "ServerKeyExchange signature verified: {:?}",
@@ -1388,6 +1410,17 @@ fn handshake_create_client_hello(
 
     client_hello.serialize(extension_data, body);
     Ok(())
+}
+
+/// The hash of an `rsa_pss_rsae_*` scheme we offer, whose code point does not
+/// split into the (hash, signature) pair of DTLS 1.2.
+fn rsa_pss_hash(algorithm: SignatureAndHashAlgorithm) -> Option<HashAlgorithm> {
+    let scheme = SignatureScheme::from_u16(algorithm.as_u16());
+    matches!(
+        scheme,
+        SignatureScheme::RSA_PSS_RSAE_SHA256 | SignatureScheme::RSA_PSS_RSAE_SHA384
+    )
+    .then(|| scheme.hash_algorithm())
 }
 
 /// Check that the server-chosen group is one the client was configured to offer.

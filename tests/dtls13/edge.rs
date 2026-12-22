@@ -1191,25 +1191,13 @@ fn dtls13_only_functional_signature_schemes_advertised() {
         i += 2;
     }
 
-    // Only ECDSA P-256 (0x0403) and P-384 (0x0503) should be advertised.
-    let non_functional: Vec<u16> = advertised
-        .iter()
-        .copied()
-        .filter(|s| *s != 0x0403 && *s != 0x0503)
-        .collect();
-
-    assert!(
-        non_functional.is_empty(),
-        "Non-functional signature schemes advertised: {:04X?}. \
-         Only ECDSA_SECP256R1_SHA256 (0x0403) and ECDSA_SECP384R1_SHA384 (0x0503) \
-         should be advertised.",
-        non_functional,
-    );
-
+    // ECDSA P-256 and P-384 and RSA-PSS (rsae) are verified in a
+    // CertificateVerify. RSA PKCS#1 v1.5 comes last: for signatures in
+    // certificates and for DTLS 1.2 servers.
     assert_eq!(
         advertised,
-        vec![0x0403, 0x0503],
-        "Expected exactly ECDSA P-256 and P-384"
+        vec![0x0403, 0x0503, 0x0804, 0x0805, 0x0401, 0x0501],
+        "Expected exactly the schemes we verify, was {advertised:04X?}"
     );
 }
 

@@ -621,13 +621,25 @@ impl SignatureScheme {
     const SUPPORTED: &[SignatureScheme] = &[
         SignatureScheme::ECDSA_SECP256R1_SHA256,
         SignatureScheme::ECDSA_SECP384R1_SHA384,
+        SignatureScheme::RSA_PSS_RSAE_SHA256,
+        SignatureScheme::RSA_PSS_RSAE_SHA384,
     ];
 
-    /// Supported signature schemes in preference order.
-    pub fn supported() -> ArrayVec<SignatureScheme, 2> {
-        let mut schemes = ArrayVec::new();
-        schemes.push(SignatureScheme::ECDSA_SECP256R1_SHA256);
-        schemes.push(SignatureScheme::ECDSA_SECP384R1_SHA384);
+    /// Signature schemes accepted in a DTLS 1.3 CertificateVerify, in
+    /// preference order. RSA is only verified; we never sign with it.
+    pub fn supported() -> ArrayVec<SignatureScheme, 4> {
+        Self::SUPPORTED.iter().copied().collect()
+    }
+
+    /// Signature schemes for the `signature_algorithms` extension.
+    ///
+    /// On top of [`supported`](Self::supported), it has RSA PKCS#1 v1.5: for
+    /// signatures in certificates, and for a DTLS 1.2 server that answers the
+    /// combined ClientHello. DTLS 1.3 forbids it in a CertificateVerify.
+    pub fn offered() -> ArrayVec<SignatureScheme, 6> {
+        let mut schemes: ArrayVec<_, 6> = Self::SUPPORTED.iter().copied().collect();
+        schemes.push(SignatureScheme::RSA_PKCS1_SHA256);
+        schemes.push(SignatureScheme::RSA_PKCS1_SHA384);
         schemes
     }
 

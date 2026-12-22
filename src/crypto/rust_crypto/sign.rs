@@ -320,6 +320,26 @@ impl SignatureVerifier for RustCryptoSignatureVerifier {
             _ => unreachable!(),
         }
     }
+
+    fn verify_rsa_pss_signature(
+        &self,
+        cert_der: &[u8],
+        data: &[u8],
+        signature: &[u8],
+        hash_alg: HashAlgorithm,
+    ) -> Result<(), CryptoError> {
+        let cert =
+            X509Certificate::from_der(cert_der).map_err(|_| CryptoError::CertificateParseFailed)?;
+        let spki = cert.tbs_certificate().subject_public_key_info();
+        if spki.algorithm.oid != OID_RSA_ENCRYPTION {
+            return Err(CryptoError::UnsupportedPublicKeyAlgorithm);
+        }
+        let pubkey_bytes = spki
+            .subject_public_key
+            .as_bytes()
+            .ok_or(CryptoError::InvalidSubjectPublicKey)?;
+        verify_rsa_pss(pubkey_bytes, data, signature, hash_alg)
+    }
 }
 
 /// Verify an RSA PKCS#1 v1.5 signature with a PKCS#1 `RSAPublicKey`
@@ -350,6 +370,33 @@ fn verify_rsa_pkcs1(
             &sha2::Sha384::digest(data),
             signature,
         ),
+        // unreachable: check_rsa_verify_scheme already validated
+        _ => unreachable!(),
+    };
+    result.map_err(|_| CryptoError::RsaSignatureVerificationFailed { hash: hash_alg })
+}
+
+/// Verify an RSASSA-PSS signature with a PKCS#1 `RSAPublicKey`. The salt is as
+/// long as the hash (RFC 8446 section 4.2.3).
+fn verify_rsa_pss(
+    pubkey_der: &[u8],
+    data: &[u8],
+    signature: &[u8],
+    hash_alg: HashAlgorithm,
+) -> Result<(), CryptoError> {
+    use rsa::pkcs1::DecodeRsaPublicKey;
+    use rsa::pss::{Signature, VerifyingKey};
+    use rsa::signature::Verifier;
+
+    check_rsa_verify_scheme(hash_alg, rsa_modulus_bits(pubkey_der)?)?;
+    let key =
+        rsa::PublicKey::from_pkcs1_der(pubkey_der).map_err(|_| CryptoError::InvalidRsaPublicKey)?;
+    let signature =
+        Signature::try_from(signature).map_err(|_| CryptoError::InvalidSignatureFormat)?;
+
+    let result = match hash_alg {
+        HashAlgorithm::SHA256 => VerifyingKey::<sha2::Sha256>::new(key).verify(data, &signature),
+        HashAlgorithm::SHA384 => VerifyingKey::<sha2::Sha384>::new(key).verify(data, &signature),
         // unreachable: check_rsa_verify_scheme already validated
         _ => unreachable!(),
     };

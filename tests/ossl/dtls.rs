@@ -51,22 +51,34 @@ impl OsslDtlsImpl {
         groups_list: Option<&str>,
         srtp_profiles: Option<&[SrtpProfile]>,
     ) -> Result<Self, CryptoError> {
-        Self::new_with_ems(cert, groups_list, srtp_profiles, true)
+        Self::new_with_peer_options(cert, groups_list, srtp_profiles, true, None)
     }
 
     /// An endpoint that neither offers nor accepts Extended Master Secret
     /// (RFC 7627), like old embedded TLS stacks.
     pub fn new_without_ems(cert: OsslDtlsCert) -> Result<Self, CryptoError> {
-        Self::new_with_ems(cert, None, None, false)
+        Self::new_with_peer_options(cert, None, None, false, None)
     }
 
-    fn new_with_ems(
+    /// An endpoint that only knows the signature algorithms in `sigalgs`
+    /// (OpenSSL's list format), with or without Extended Master Secret.
+    pub fn new_with_sigalgs(
+        cert: OsslDtlsCert,
+        sigalgs: &str,
+        ems: bool,
+    ) -> Result<Self, CryptoError> {
+        Self::new_with_peer_options(cert, None, None, ems, Some(sigalgs))
+    }
+
+    fn new_with_peer_options(
         cert: OsslDtlsCert,
         groups_list: Option<&str>,
         srtp_profiles: Option<&[SrtpProfile]>,
         ems: bool,
+        sigalgs: Option<&str>,
     ) -> Result<Self, CryptoError> {
-        let context = dtls_create_ctx_with_ems(&cert, groups_list, srtp_profiles, ems)?;
+        let context =
+            dtls_create_ctx_with_peer_options(&cert, groups_list, srtp_profiles, ems, sigalgs)?;
         let ssl = dtls_ssl_create(&context)?;
         Ok(OsslDtlsImpl {
             _cert: Some(cert),
@@ -203,17 +215,18 @@ pub fn dtls_create_ctx_with_options(
     groups_list: Option<&str>,
     srtp_profiles: Option<&[SrtpProfile]>,
 ) -> Result<SslContext, CryptoError> {
-    dtls_create_ctx_with_ems(cert, groups_list, srtp_profiles, true)
+    dtls_create_ctx_with_peer_options(cert, groups_list, srtp_profiles, true, None)
 }
 
 /// `SSL_OP_NO_EXTENDED_MASTER_SECRET` (OpenSSL 3), not named by the openssl crate.
 const SSL_OP_NO_EXTENDED_MASTER_SECRET: u64 = 1 << 0;
 
-fn dtls_create_ctx_with_ems(
+fn dtls_create_ctx_with_peer_options(
     cert: &OsslDtlsCert,
     groups_list: Option<&str>,
     srtp_profiles: Option<&[SrtpProfile]>,
     ems: bool,
+    sigalgs: Option<&str>,
 ) -> Result<SslContext, CryptoError> {
     // TODO: Technically we want to disallow DTLS < 1.2, but that requires
     // us to use this commented out unsafe. We depend on browsers disallowing
@@ -224,6 +237,9 @@ fn dtls_create_ctx_with_ems(
     ctx.set_cipher_list(DTLS_CIPHERS)?;
     if let Some(groups) = groups_list {
         ctx.set_groups_list(groups)?;
+    }
+    if let Some(sigalgs) = sigalgs {
+        ctx.set_sigalgs_list(sigalgs)?;
     }
     let srtp_profiles = {
         // Rust can't join directly to a string, need to allocate a vec first :(

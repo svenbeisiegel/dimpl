@@ -11,6 +11,7 @@ use aws_lc_rs::signature::{EcdsaKeyPair, EcdsaSigningAlgorithm, EcdsaVerificatio
 use aws_lc_rs::signature::{
     RSA_PKCS1_1024_8192_SHA256_FOR_LEGACY_USE_ONLY, RSA_PKCS1_2048_8192_SHA384,
 };
+use aws_lc_rs::signature::{RSA_PSS_2048_8192_SHA256, RSA_PSS_2048_8192_SHA384};
 use der::{Decode, Encode};
 use spki::ObjectIdentifier;
 use x509_cert::Certificate as X509Certificate;
@@ -290,6 +291,36 @@ impl SignatureVerifier for AwsLcSignatureVerifier {
                 hash: hash_alg,
                 group,
             })
+    }
+
+    fn verify_rsa_pss_signature(
+        &self,
+        cert_der: &[u8],
+        data: &[u8],
+        signature: &[u8],
+        hash_alg: HashAlgorithm,
+    ) -> Result<(), CryptoError> {
+        let cert =
+            X509Certificate::from_der(cert_der).map_err(|_| CryptoError::CertificateParseFailed)?;
+        let spki = cert.tbs_certificate().subject_public_key_info();
+        if spki.algorithm.oid != OID_RSA_ENCRYPTION {
+            return Err(CryptoError::UnsupportedPublicKeyAlgorithm);
+        }
+        let pubkey_bytes = spki
+            .subject_public_key
+            .as_bytes()
+            .ok_or(CryptoError::InvalidSubjectPublicKey)?;
+        check_rsa_verify_scheme(hash_alg, rsa_modulus_bits(pubkey_bytes)?)?;
+        // aws-lc-rs has no RSA-PSS below 2048 bits.
+        let algorithm = match hash_alg {
+            HashAlgorithm::SHA256 => &RSA_PSS_2048_8192_SHA256,
+            HashAlgorithm::SHA384 => &RSA_PSS_2048_8192_SHA384,
+            // unreachable: check_rsa_verify_scheme already validated
+            _ => unreachable!(),
+        };
+        UnparsedPublicKey::new(algorithm, pubkey_bytes)
+            .verify(data, signature)
+            .map_err(|_| CryptoError::RsaSignatureVerificationFailed { hash: hash_alg })
     }
 }
 

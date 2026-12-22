@@ -685,6 +685,19 @@ impl CryptoContext {
             signature.algorithm.signature,
         )
     }
+
+    /// Verify an RSASSA-PSS signature against a certificate's public key.
+    pub fn verify_rsa_pss_signature(
+        &self,
+        data: &Buf,
+        signature: &[u8],
+        hash: HashAlgorithm,
+        cert_der: &[u8],
+    ) -> Result<(), CryptoError> {
+        self.provider()
+            .signature_verification
+            .verify_rsa_pss_signature(cert_der, data, signature, hash)
+    }
 }
 
 #[cfg(all(test, any(feature = "aws-lc-rs", feature = "rust-crypto")))]
