@@ -480,3 +480,52 @@ fn keying_v13_v13_frag() {
 fn keying_v12_v12_frag() {
     assert_keying_material(Ver::V12, Ver::V12, FRAG);
 }
+
+/// `Dtls::key_exchange_group` agrees on both sides, for every version.
+#[test]
+fn key_exchange_group_is_reported_by_both_sides() {
+    use dimpl::NamedGroup;
+    const X25519: NamedGroup = NamedGroup::X25519;
+    const X25519MLKEM768: NamedGroup = NamedGroup::X25519MLKEM768;
+
+    let with_groups = |groups: &[NamedGroup]| {
+        let mut config = Config::builder()
+            .kx_groups(groups)
+            .max_queue_tx(50)
+            .max_queue_rx(50);
+        if groups == [X25519MLKEM768] {
+            // The hybrid group needs DTLS 1.3.
+            config = config.dtls12_cipher_suites(&[]);
+        }
+        Arc::new(config.build().unwrap())
+    };
+    let hybrid_first: &[_] = &[X25519MLKEM768, X25519];
+    let classical: &[_] = &[X25519];
+    let hybrid: &[_] = &[X25519MLKEM768];
+    let cases = [
+        (
+            Ver::Auto,
+            hybrid_first,
+            Ver::Auto,
+            hybrid_first,
+            X25519MLKEM768,
+        ),
+        (Ver::Auto, hybrid_first, Ver::V13, hybrid, X25519MLKEM768),
+        (Ver::V13, hybrid, Ver::Auto, hybrid_first, X25519MLKEM768),
+        (Ver::V13, hybrid, Ver::V13, hybrid, X25519MLKEM768),
+        (Ver::Auto, hybrid_first, Ver::Auto, classical, X25519),
+        (Ver::Auto, classical, Ver::Auto, hybrid_first, X25519),
+        (Ver::Auto, hybrid_first, Ver::V12, classical, X25519),
+        (Ver::V12, classical, Ver::Auto, hybrid_first, X25519),
+    ];
+    for (client_ver, client_groups, server_ver, server_groups, expected) in cases {
+        let case = format!("{client_ver:?} {client_groups:?} → {server_ver:?} {server_groups:?}");
+        let mut client = make_endpoint(client_ver, with_groups(client_groups), true);
+        let mut server = make_endpoint(server_ver, with_groups(server_groups), false);
+        assert_eq!(client.key_exchange_group(), None, "{case}");
+        assert_eq!(server.key_exchange_group(), None, "{case}");
+        try_handshake(&mut client, &mut server).unwrap_or_else(|| panic!("{case}: connects"));
+        assert_eq!(client.key_exchange_group(), Some(expected), "{case}");
+        assert_eq!(server.key_exchange_group(), Some(expected), "{case}");
+    }
+}

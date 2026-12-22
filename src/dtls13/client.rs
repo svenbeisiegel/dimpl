@@ -234,6 +234,11 @@ impl Client {
             || self.engine.close_notify_pending()
     }
 
+    /// The key exchange group, once settled.
+    pub fn key_exchange_group(&self) -> Option<NamedGroup> {
+        self.engine.key_exchange_group()
+    }
+
     pub fn is_closed(&self) -> bool {
         self.state == State::Closed
             && self.local_events.is_empty()
@@ -673,6 +678,7 @@ impl State {
         key_exchange
             .complete(peer_pub_key, &mut shared_secret)
             .map_err(Error::CryptoError)?;
+        client.engine.set_key_exchange_group(server_group);
 
         // Derive handshake secrets
         let (c_hs_traffic, s_hs_traffic, handshake_secret) =

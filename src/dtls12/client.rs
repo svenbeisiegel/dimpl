@@ -202,6 +202,14 @@ impl Client {
         self.state == State::Closed && !self.is_closed()
     }
 
+    /// The key exchange group, once settled.
+    pub fn key_exchange_group(&self) -> Option<NamedGroup> {
+        self.engine
+            .crypto_context()
+            .get_key_exchange_group_info()
+            .map(|(_, group)| group)
+    }
+
     pub fn is_closed(&self) -> bool {
         self.state == State::Closed
             && self.local_events.is_empty()

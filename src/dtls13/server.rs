@@ -245,6 +245,11 @@ impl Server {
             || self.engine.close_notify_pending()
     }
 
+    /// The key exchange group, once settled.
+    pub fn key_exchange_group(&self) -> Option<NamedGroup> {
+        self.engine.key_exchange_group()
+    }
+
     pub fn is_closed(&self) -> bool {
         self.state == State::Closed
             && self.local_events.is_empty()
@@ -631,6 +636,7 @@ impl State {
 
         // Save selected cipher suite and key data for SendServerHello
         server.engine.set_cipher_suite(selected_cipher_suite);
+        server.engine.set_key_exchange_group(selected_group);
 
         // Store the selected group and pub key range in a way SendServerHello can access.
         // We encode them into extension_data: first the group as 2 bytes, then the start/end

@@ -569,6 +569,20 @@ impl Dtls {
         }
     }
 
+    /// Returns the key exchange group of this session, once settled.
+    ///
+    /// [`NamedGroup::X25519MLKEM768`] means a post-quantum key exchange.
+    /// Returns `None` before that, and for PSK sessions without ECDHE.
+    pub fn key_exchange_group(&self) -> Option<NamedGroup> {
+        match self.inner.as_ref()? {
+            Inner::Client12(c) => c.key_exchange_group(),
+            Inner::Server12(s) => s.key_exchange_group(),
+            Inner::Client13(c) => c.key_exchange_group(),
+            Inner::Server13(s) => s.key_exchange_group(),
+            Inner::ClientPending(_) => None,
+        }
+    }
+
     /// Return true while DTLS shutdown is in progress.
     ///
     /// This becomes true after local shutdown starts, or while a received

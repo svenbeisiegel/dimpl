@@ -64,6 +64,9 @@ pub struct Engine {
     /// The cipher suite in use. Set by ServerHello.
     cipher_suite: Option<Dtls13CipherSuite>,
 
+    /// Key exchange group both sides settled on.
+    key_exchange_group: Option<crate::types::NamedGroup>,
+
     /// Handshake send keys (epoch 2)
     hs_send_keys: Option<EpochKeys>,
 
@@ -224,6 +227,7 @@ impl Engine {
             queue_rx: QueueRx::new(),
             queue_tx: QueueTx::new(),
             cipher_suite: None,
+            key_exchange_group: None,
             hs_send_keys: None,
             hs_recv_keys: None,
             hs_expected_recv_seq: 0,
@@ -315,6 +319,14 @@ impl Engine {
 
     pub fn cipher_suite(&self) -> Option<Dtls13CipherSuite> {
         self.cipher_suite
+    }
+
+    pub fn key_exchange_group(&self) -> Option<crate::types::NamedGroup> {
+        self.key_exchange_group
+    }
+
+    pub fn set_key_exchange_group(&mut self, group: crate::types::NamedGroup) {
+        self.key_exchange_group = Some(group);
     }
 
     pub fn set_cipher_suite(&mut self, cipher_suite: Dtls13CipherSuite) {
